@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Activity, Boxes, CircleDollarSign, Moon, RotateCcw, ShieldCheck, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SplashScreen } from "@/components/SplashScreen";
 import { NumberField } from "@/components/spares/NumberField";
 import { ResultsTable, type NamedResult } from "@/components/spares/ResultsTable";
+import { PortfolioAnalytics } from "@/components/spares/PortfolioAnalytics";
 import {
   GpuSparingUnitComparison,
   OpticsPriceComparison,
@@ -14,19 +16,20 @@ import { SimulationPanel } from "@/components/spares/SimulationPanel";
 import { SelfCheckPanel } from "@/components/spares/SelfCheckPanel";
 import { DEFAULTS, GPU_AFR, OPTICS_PRICES, gpuClassName, gpuParams, psuAfr, type FormState } from "@/lib/defaults";
 import { boardAfr, computePart, gpuPartInputs, validatePart, type PartInputs } from "@/lib/sparesModel";
+import panthalassaLogo from "@/components/logo.png";
 
 const META_DESCRIPTION =
-  "Size spare drives, PSUs, 800G optics and H100 GPUs for a data center fleet: Poisson base-stock model, capital view, module vs board GPU sparing, and a day-by-day 1,000-scenario simulation. Every input sourced or labeled.";
+  "Panthalassa Spares Intelligence helps operations teams size critical data center spares with transparent failure-rate assumptions, reserve capital estimates, and scenario simulation.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Data Center Spares Sizing Simulator" },
+      { title: "Panthalassa | Spares Intelligence" },
       {
         name: "description",
         content: META_DESCRIPTION,
       },
-      { property: "og:title", content: "Data Center Spares Sizing Simulator" },
+      { property: "og:title", content: "Panthalassa | Spares Intelligence" },
       { property: "og:description", content: META_DESCRIPTION },
       { name: "twitter:description", content: META_DESCRIPTION },
       { property: "og:type", content: "website" },
@@ -39,6 +42,7 @@ export const Route = createFileRoute("/")({
 const CARD_CLASS = "rounded-lg border border-border bg-card p-5 shadow-sm";
 
 function Index() {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [rawForm, setForm] = useState<FormState>(DEFAULTS);
   // Fill any section missing from older saved state (e.g. after a live reload) with defaults.
   const form: FormState = { ...DEFAULTS, ...rawForm };
@@ -123,25 +127,132 @@ function Index() {
   const set = <K extends keyof FormState>(key: K, patch: Partial<FormState[K]>) =>
     setForm((f) => ({ ...DEFAULTS, ...f, [key]: { ...DEFAULTS[key], ...f[key], ...patch } }));
 
+  const managedComponents =
+    form.drives.fleetSize + form.psus.fleetSize + form.optics.fleetSize + form.gpus.gpusInstalled;
+  const expectedFailures = rows.reduce((sum, row) => sum + row.result.expectedFailuresPerYear, 0);
+  const recommendedSpares = rows.reduce((sum, row) => sum + (row.result.stock ?? 0), 0);
+  const reserveCapital = rows.some((row) => row.result.capital === null)
+    ? null
+    : rows.reduce((sum, row) => sum + (row.result.capital ?? 0), 0);
+  const summaryMetrics = [
+    {
+      label: "Managed components",
+      value: managedComponents.toLocaleString("en-US"),
+      note: "Across four critical classes",
+      icon: Boxes,
+    },
+    {
+      label: "Expected failures / year",
+      value: expectedFailures.toLocaleString("en-US", { maximumFractionDigits: 1 }),
+      note: "Annualized from current assumptions",
+      icon: Activity,
+    },
+    {
+      label: "Recommended spares",
+      value: recommendedSpares.toLocaleString("en-US"),
+      note: "Poisson base-stock recommendation",
+      icon: ShieldCheck,
+    },
+    {
+      label: "Reserve capital",
+      value:
+        reserveCapital === null
+          ? "—"
+          : reserveCapital.toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+              maximumFractionDigits: 0,
+            }),
+      note: "Estimated inventory investment",
+      icon: CircleDollarSign,
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className={`min-h-screen bg-background text-foreground ${theme === "dark" ? "dark" : ""}`}
+    >
+      <SplashScreen />
       <header className="border-b border-border bg-card">
-        <div className="mx-auto max-w-7xl px-6 py-8">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
-            Poisson base-stock model
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            Data Center Spares Sizing Simulator
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-            Size on-site spares for drives, power supplies and optics. Stock levels are set so a
-            failure finds a spare on the shelf at your target fill rate under one-for-one
-            replenishment.
-          </p>
+        <div className="relative mx-auto flex max-w-7xl flex-col items-center px-6 py-4">
+          <img
+            src={panthalassaLogo}
+            alt="Panthalassa"
+            className="brand-logo h-auto w-44 sm:w-52"
+          />
+          <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold tracking-[0.2em] text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" />
+            OPERATIONS INTELLIGENCE
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="absolute right-6 top-1/2 -translate-y-1/2 gap-2"
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+            aria-pressed={theme === "dark"}
+            onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
+          >
+            {theme === "light" ? (
+              <Moon aria-hidden="true" />
+            ) : (
+              <Sun aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {theme === "light" ? "Dark" : "Light"} mode
+            </span>
+          </Button>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl space-y-10 px-6 py-10">
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.16em] text-primary">
+                Inventory planning · Data center operations
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+                Spares intelligence
+              </h1>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Plan resilient inventory across Panthalassa infrastructure. Model critical
+                components, balance service levels with reserve capital, and validate decisions
+                with scenario simulation.
+              </p>
+            </div>
+            <div
+              className={
+                "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium " +
+                (valid
+                  ? "border-success/20 bg-success/5 text-success"
+                  : "border-warning/30 bg-warning/10 text-warning")
+              }
+            >
+              <span
+                className={"h-1.5 w-1.5 rounded-full " + (valid ? "bg-success" : "bg-warning")}
+              />
+              Model {valid ? "ready" : "needs attention"}
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {summaryMetrics.map(({ label, value, note, icon: Icon }) => (
+              <div
+                className="rounded-lg border border-border bg-card p-4 shadow-sm"
+                key={label}
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                  <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+                </div>
+                <p className="mt-3 font-mono text-2xl font-semibold tracking-tight">
+                  {valid ? value : "—"}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -479,6 +590,15 @@ function Index() {
               <ResultsTable rows={rows} />
             </section>
 
+            <PortfolioAnalytics
+              parts={[
+                { id: "drives", name: "Drives (HDD)", input: inputs.Drives, result: drivesResult },
+                { id: "psus", name: "PSUs", input: inputs.PSUs, result: psusResult },
+                { id: "optics", name: "Optics (800G)", input: inputs.Optics, result: opticsResult },
+                { id: "gpus", name: gpuName, input: inputs.GPUs, result: gpusResult },
+              ]}
+            />
+
             <PoissonVsNormal rows={rows} costs={costs} targets={targets} />
 
             <OpticsPriceComparison
@@ -512,9 +632,12 @@ function Index() {
       </main>
 
       <footer className="border-t border-border bg-card">
-        <div className="mx-auto max-w-7xl px-6 py-6 text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           Fleet sizes and lead times are sample values. Prices checked 2026-09-24/25. Optics AFR is an
           unsourced planner assumption. GPU AFR (H100) is derived from interruption data and is likely an upper bound; Custom GPU values are user-entered.
+          <span className="shrink-0 font-mono uppercase tracking-wider">
+            Panthalassa · Operations intelligence
+          </span>
         </div>
       </footer>
     </div>
